@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE BANDO ATL — VENDOR DASHBOARD</title>
+
+<!-- ============================================================
+     EXTERNAL LIBS
+============================================================ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+/* ============================================================
+   DESIGN TOKENS — black / hazard-yellow / red streetwear-industrial
+   Display: Archivo Black · Body/UI: Space Grotesk · Data: Space Mono
+============================================================ */
+:root{
+  --black:#0b0b0c; --panel:#18181a; --panel-2:#1f1f22; --line:#2c2c2f;
+  --yellow:#ffd400; --red:#ff3b30; --green:#3ddc84; --off-white:#f2f0e9; --grey:#8a8a8f;
+  --font-display:'Archivo Black', sans-serif;
+  --font-body:'Space Grotesk', sans-serif;
+  --font-mono:'Space Mono', monospace;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%;}
+body{background:var(--black); color:var(--off-white); font-family:var(--font-body); -webkit-font-smoothing:antialiased;}
+::selection{background:var(--yellow); color:var(--black);}
+a{color:inherit;}
+button{font-family:inherit; cursor:pointer;}
+input,select{font-family:inherit;}
+
+.hazard{height:8px; background:repeating-linear-gradient(-45deg, var(--yellow) 0 14px, var(--black) 14px 28px);}
+
+::-webkit-scrollbar{width:10px; height:10px;}
+::-webkit-scrollbar-track{background:var(--black);}
+::-webkit-scrollbar-thumb{background:var(--line);}
+::-webkit-scrollbar-thumb:hover{background:var(--grey);}
+
+/* ============== PASSWORD GATE ============== */
+#gate{position:fixed; inset:0; z-index:999; background:var(--black); display:flex; align-items:center; justify-content:center; flex-direction:column; gap:24px; padding:24px;}
+#gate .gate-card{width:100%; max-width:380px; background:var(--panel); border:1px solid var(--line); padding:32px 28px; text-align:center;}
+#gate .brand-lockup{display:flex; flex-direction:column; align-items:center; gap:14px; margin-bottom:26px;}
+#gate h1{font-family:var(--font-display); font-size:20px; letter-spacing:0.5px; line-height:1.3;}
+#gate p.sub{color:var(--grey); font-size:12px; margin-top:6px; font-family:var(--font-mono);}
+#gate input[type=password]{width:100%; background:var(--black); border:1px solid var(--line); color:var(--off-white); padding:14px 12px; font-size:15px; font-family:var(--font-mono); outline:none; margin-bottom:14px;}
+#gate input[type=password]:focus{border-color:var(--yellow);}
+#gate button{width:100%; background:var(--yellow); color:var(--black); border:none; padding:14px 12px; font-family:var(--font-display); font-size:13px; letter-spacing:1px; text-transform:uppercase;}
+#gate button:active{transform:translateY(1px);}
+#gate .err{color:var(--red); font-size:12px; font-family:var(--font-mono); min-height:16px; margin-top:10px;}
+#gate .hazard{width:100%; max-width:380px; margin-top:26px;}
+
+/* ============== APP SHELL ============== */
+#app{display:none;}
+#app.visible{display:block;}
+header.topbar{display:flex; align-items:center; justify-content:space-between; padding:16px 28px; background:var(--panel); border-bottom:1px solid var(--line); flex-wrap:wrap; gap:12px;}
+.brand{display:flex; align-items:center; gap:12px;}
+.brand img.logo{height:34px; width:auto; display:block;}
+.brand .logo-fallback{height:34px; width:34px; background:var(--yellow); color:var(--black); display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:14px;}
+.brand h1{font-family:var(--font-display); font-size:15px; letter-spacing:0.5px;}
+.brand .tag{font-family:var(--font-mono); font-size:11px; color:var(--grey); background:var(--panel-2); border:1px solid var(--line); padding:2px 8px; margin-left:8px;}
+.topbar-right{display:flex; align-items:center; gap:16px; font-family:var(--font-mono); font-size:12px; color:var(--grey);}
+#refreshBtn{background:transparent; border:1px solid var(--line); color:var(--off-white); padding:8px 14px; font-family:var(--font-mono); font-size:12px; display:flex; align-items:center; gap:8px;}
+#refreshBtn:hover{border-color:var(--yellow);}
+#refreshBtn.spinning svg{animation:spin 0.8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+#logoutBtn{background:transparent; border:1px solid var(--line); color:var(--grey); padding:8px 12px; font-family:var(--font-mono); font-size:11px;}
+#logoutBtn:hover{color:var(--red); border-color:var(--red);}
+
+main{max-width:1440px; margin:0 auto; padding:28px; display:flex; flex-direction:column; gap:28px;}
+.section-label{font-family:var(--font-mono); font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--grey); margin-bottom:14px; display:flex; align-items:center; gap:10px;}
+.section-label::after{content:''; flex:1; height:1px; background:var(--line);}
+
+/* KPI cards */
+.kpi-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:14px;}
+.kpi-card{background:var(--panel); border:1px solid var(--line); padding:18px 18px 16px; position:relative; overflow:hidden;}
+.kpi-card .accent{position:absolute; top:0; left:0; width:4px; height:100%; background:var(--yellow);}
+.kpi-card.alert .accent{background:var(--red);}
+.kpi-card.good .accent{background:var(--green);}
+.kpi-card .num{font-family:var(--font-display); font-size:30px; line-height:1; margin-bottom:8px;}
+.kpi-card .lbl{font-family:var(--font-mono); font-size:10.5px; color:var(--grey); text-transform:uppercase; letter-spacing:1px;}
+
+.grid-3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px;}
+.grid-2{display:grid; grid-template-columns:1fr 1fr; gap:20px;}
+@media (max-width:1100px){ .grid-3{grid-template-columns:1fr 1fr;} }
+@media (max-width:750px){ .grid-3{grid-template-columns:1fr;} .grid-2{grid-template-columns:1fr;} }
+
+.panel{background:var(--panel); border:1px solid var(--line); padding:20px;}
+.panel h2{font-family:var(--font-display); font-size:13.5px; letter-spacing:0.5px; margin-bottom:16px;}
+.panel h2 .sub{color:var(--grey); font-family:var(--font-mono); font-size:10.5px; text-transform:none; letter-spacing:0; font-weight:400;}
+.chart-wrap{position:relative; height:220px;}
+
+/* ranked list (top vendors) */
+.rank-item{display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); cursor:pointer;}
+.rank-item:last-child{border-bottom:none;}
+.rank-item:hover .rk-name{color:var(--yellow);}
+.rank-num{font-family:var(--font-display); font-size:15px; color:var(--grey); width:22px; flex-shrink:0;}
+.rk-body{flex:1; min-width:0;}
+.rk-name{font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.rk-meta{font-family:var(--font-mono); font-size:10.5px; color:var(--grey);}
+.rk-score{font-family:var(--font-display); font-size:16px; color:var(--yellow); flex-shrink:0;}
+
+.empty-note{font-family:var(--font-mono); font-size:12px; color:var(--grey); padding:8px 0;}
+
+/* sample tracker list */
+.sample-item{display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); gap:10px; cursor:pointer;}
+.sample-item:last-child{border-bottom:none;}
+.sample-item:hover .sm-name{color:var(--yellow);}
+.sm-name{font-weight:600; font-size:13px;}
+.sm-product{font-family:var(--font-mono); font-size:10.5px; color:var(--grey);}
+.sm-right{text-align:right; flex-shrink:0;}
+.sm-cost{font-family:var(--font-mono); font-size:12px; color:var(--off-white);}
+
+/* badges */
+.badge{display:inline-block; font-family:var(--font-mono); font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; padding:3px 8px; border:1.5px solid currentColor; transform:rotate(-2deg); white-space:nowrap;}
+.badge.st-preferred{color:var(--green);}
+.badge.st-active{color:var(--yellow);}
+.badge.st-pending{color:#5fb8ff;}
+.badge.st-sample{color:#c88bff;}
+.badge.st-rejected{color:var(--red);}
+
+/* table */
+.table-panel .table-controls{display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px;}
+.table-controls input[type=text]{flex:1; min-width:180px; background:var(--black); border:1px solid var(--line); color:var(--off-white); padding:10px 12px; font-size:13px; font-family:var(--font-body); outline:none;}
+.table-controls input[type=text]:focus{border-color:var(--yellow);}
+.table-controls select{background:var(--black); border:1px solid var(--line); color:var(--off-white); padding:10px 12px; font-size:13px; outline:none;}
+.table-controls select:focus{border-color:var(--yellow);}
+.table-scroll{overflow-x:auto;}
+table{width:100%; border-collapse:collapse; font-size:13px;}
+thead th{text-align:left; font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase; letter-spacing:0.5px; color:var(--grey); padding:10px 12px; border-bottom:1px solid var(--line); white-space:nowrap; cursor:pointer; user-select:none;}
+thead th:hover{color:var(--yellow);}
+tbody td{padding:12px; border-bottom:1px solid var(--line); vertical-align:middle;}
+tbody tr{cursor:pointer;}
+tbody tr:hover{background:var(--panel-2);}
+tbody tr.row-followup td:first-child{box-shadow:inset 3px 0 0 var(--red);}
+.cell-name{font-weight:600;}
+.cell-mono{font-family:var(--font-mono); font-size:12px; color:var(--grey);}
+.score-pill{font-family:var(--font-mono); font-weight:700;}
+
+/* modal */
+#modalOverlay{position:fixed; inset:0; background:rgba(0,0,0,0.7); display:none; align-items:center; justify-content:center; z-index:500; padding:20px;}
+#modalOverlay.visible{display:flex;}
+.modal{background:var(--panel); border:1px solid var(--line); max-width:580px; width:100%; max-height:86vh; overflow-y:auto;}
+.modal-head{display:flex; justify-content:space-between; align-items:flex-start; padding:22px 22px 16px; border-bottom:1px solid var(--line); gap:14px;}
+.modal-head h3{font-family:var(--font-display); font-size:17px; line-height:1.3;}
+.modal-head .mh-sub{font-family:var(--font-mono); font-size:11px; color:var(--grey); margin-top:6px;}
+.modal-close{background:transparent; border:none; color:var(--grey); font-size:20px; line-height:1;}
+.modal-close:hover{color:var(--red);}
+.modal-body{padding:20px 22px;}
+.modal-block-title{font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase; letter-spacing:1px; color:var(--grey); margin:18px 0 8px; padding-top:14px; border-top:1px solid var(--line);}
+.modal-block-title:first-child{margin-top:0; padding-top:0; border-top:none;}
+.modal-row{display:flex; justify-content:space-between; gap:14px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13px;}
+.modal-row:last-child{border-bottom:none;}
+.modal-row .k{font-family:var(--font-mono); color:var(--grey); text-transform:uppercase; font-size:10.5px; letter-spacing:0.5px; padding-top:2px;}
+.modal-row .v{text-align:right; font-weight:600; max-width:60%;}
+.score-bar-row{margin-bottom:10px;}
+.score-bar-row .sb-top{display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:11px; margin-bottom:4px;}
+.score-bar-track{height:8px; background:var(--black); border:1px solid var(--line);}
+.score-bar-fill{height:100%; background:var(--yellow);}
+
+footer{text-align:center; padding:26px; font-family:var(--font-mono); font-size:11px; color:var(--grey);}
+.loading-row td{text-align:center; padding:30px; color:var(--grey); font-family:var(--font-mono); font-size:12px;}
+</style>
+</head>
+<body>
+
+<!-- ================= PASSWORD GATE ================= -->
+<div id="gate">
+  <div class="gate-card">
+    <div class="brand-lockup">
+      <div id="gateLogoSlot"></div>
+      <div>
+        <h1 id="gateTitle">THE BANDO ATL</h1>
+        <p class="sub">VENDOR DASHBOARD · RESTRICTED ACCESS</p>
+      </div>
+    </div>
+    <form id="gateForm" autocomplete="off">
+      <input type="password" id="gatePassword" placeholder="ENTER PASSWORD" autocomplete="off">
+      <button type="submit">Unlock Dashboard</button>
+      <div class="err" id="gateErr"></div>
+    </form>
+  </div>
+  <div class="hazard"></div>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div id="topLogoSlot"></div>
+      <div><h1>THE BANDO ATL<span class="tag">VENDOR MGMT</span></h1></div>
+    </div>
+    <div class="topbar-right">
+      <span id="lastUpdated">Last updated —</span>
+      <button id="refreshBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+        Refresh
+      </button>
+      <button id="logoutBtn">Lock</button>
+    </div>
+  </header>
+  <div class="hazard"></div>
+
+  <main>
+    <section>
+      <div class="section-label">Overview</div>
+      <div class="kpi-grid" id="kpiGrid"></div>
+    </section>
+
+    <section class="grid-3">
+      <div class="panel">
+        <h2>Status Overview</h2>
+        <div class="chart-wrap"><canvas id="statusChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Vendors by Country</h2>
+        <div class="chart-wrap"><canvas id="countryChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Avg Scores by Category</h2>
+        <div class="chart-wrap"><canvas id="categoryChart"></canvas></div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="panel">
+        <h2>Top Vendors <span class="sub">by overall score</span></h2>
+        <div id="topVendorsList"></div>
+      </div>
+      <div class="panel">
+        <h2>Sample Tracker <span class="sub">requested / received</span></h2>
+        <div id="sampleList"></div>
+      </div>
+    </section>
+
+    <section class="panel table-panel">
+      <h2>All Vendors</h2>
+      <div class="table-controls">
+        <input type="text" id="searchInput" placeholder="Search vendors...">
+        <select id="countryFilter"><option value="">All Countries</option></select>
+        <select id="statusFilter"><option value="">All Statuses</option></select>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th data-key="name">Vendor</th>
+              <th data-key="country">Country</th>
+              <th data-key="status">Status</th>
+              <th data-key="productType">Product</th>
+              <th data-key="moq">MOQ</th>
+              <th data-key="overall">Score</th>
+              <th data-key="lastContact">Last Contact</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <tr class="loading-row"><td colspan="7">Loading vendors…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>DATA REFRESHES AUTOMATICALLY EVERY 5 MINUTES · SOURCE: GOOGLE SHEETS (4 LINKED TABS)</footer>
+</div>
+
+<!-- ================= MODAL ================= -->
+<div id="modalOverlay">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h3 id="modalTitle"></h3>
+        <div class="mh-sub" id="modalSub"></div>
+      </div>
+      <button class="modal-close" id="modalClose">&times;</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   1. CONFIG — EDIT THESE VALUES FOR YOUR SHEET
+   Publish EACH tab separately to web as CSV (File > Share > Publish to
+   web > select the tab > CSV), then paste each link below.
+   ================================================================ */
+const CONFIG = {
+  CSV_URLS: {
+    vendors:    "https://docs.google.com/spreadsheets/d/e/2PACX-1vTxrhx21VMxodYPxPUhpzWtfFK57_yHjEl54UZikEKGKpq38txJLVPO8vDPnr4N9wH7q-zL_Vh5ioE7/pub?gid=1503595729&single=true&output=csv",
+    scorecards: "https://docs.google.com/spreadsheets/d/e/2PACX-1vTxrhx21VMxodYPxPUhpzWtfFK57_yHjEl54UZikEKGKpq38txJLVPO8vDPnr4N9wH7q-zL_Vh5ioE7/pub?gid=419082418&single=true&output=csv",
+    samples:    "https://docs.google.com/spreadsheets/d/e/2PACX-1vTxrhx21VMxodYPxPUhpzWtfFK57_yHjEl54UZikEKGKpq38txJLVPO8vDPnr4N9wH7q-zL_Vh5ioE7/pub?gid=592334021&single=true&output=csv",
+    pricing:    "https://docs.google.com/spreadsheets/d/e/2PACX-1vTxrhx21VMxodYPxPUhpzWtfFK57_yHjEl54UZikEKGKpq38txJLVPO8vDPnr4N9wH7q-zL_Vh5ioE7/pub?gid=1108122574&single=true&output=csv"
+  },
+
+  // NOTE: this is a client-side gate only (UX deterrent), not real security —
+  // the CSV URLs and their contents are visible to anyone who views page
+  // source or the network tab, regardless of this password.
+  PASSWORD: "Nov251991",
+
+  REFRESH_MS: 5 * 60 * 1000,
+
+  BRAND: {
+    name: "THE BANDO ATL",
+    initials: "BA",
+    logoPath: "./assets/logo.png"
+  }
+};
+
+/* Flexible header matching per tab — add aliases if your headers differ. */
+const ALIASES = {
+  vendors: {
+    name: ['vendor name','vendor','name'],
+    country: ['country'],
+    contact: ['contact person','contact'],
+    whatsapp: ['whatsapp','phone'],
+    email: ['email'],
+    productType: ['product type','product'],
+    moq: ['moq'],
+    status: ['status'],
+    lastContact: ['last contact date','last contact'],
+    daysSinceContact: ['days since contact'],
+    notes: ['notes']
+  },
+  scorecards: {
+    name: ['vendor name','vendor','name'],
+    communication: ['communication'],
+    quality: ['quality'],
+    pricing: ['pricing'],
+    turnaround: ['turnaround'],
+    moqFlex: ['moq flexibility'],
+    overall: ['overall score','overall']
+  },
+  samples: {
+    name: ['vendor name','vendor','name'],
+    product: ['product sample','product'],
+    dateRequested: ['date requested'],
+    sampleCost: ['sample cost'],
+    shippingCost: ['shipping cost'],
+    totalCost: ['total cost'],
+    status: ['sample status','status'],
+    dateReceived: ['date recieved','date received'],
+    notes: ['notes']
+  },
+  pricing: {
+    name: ['vendor name','vendor','name'],
+    productType: ['product type','product'],
+    unitPrice: ['unit price','price'],
+    currency: ['currency'],
+    moq: ['moq'],
+    sampleCost: ['sample cost'],
+    shippingCost: ['shipping cost'],
+    landedCost: ['landed cost'],
+    leadTime: ['lead time'],
+    paymentTerms: ['payment terms'],
+    incoterm: ['incoterm'],
+    notes: ['notes']
+  }
+};
+
+/* ================================================================
+   2. STATE
+   ================================================================ */
+let vendors = [];        // merged master list
+let filteredVendors = [];
+let sortState = { key: 'name', dir: 1 };
+let charts = {};
+let refreshTimer = null;
+
+/* ================================================================
+   3. BRANDING
+   ================================================================ */
+function renderLogo(container, size){
+  const img = new Image();
+  img.style.height = size + 'px';
+  img.alt = CONFIG.BRAND.name;
+  img.onload = () => container.replaceChildren(img);
+  img.onerror = () => {
+    const fb = document.createElement('div');
+    fb.className = 'logo-fallback';
+    fb.style.height = size + 'px';
+    fb.style.width = size + 'px';
+    fb.textContent = CONFIG.BRAND.initials;
+    container.replaceChildren(fb);
+  };
+  img.src = CONFIG.BRAND.logoPath;
+}
+document.getElementById('gateTitle').textContent = CONFIG.BRAND.name;
+renderLogo(document.getElementById('gateLogoSlot'), 40);
+renderLogo(document.getElementById('topLogoSlot'), 34);
+
+/* ================================================================
+   4. PASSWORD GATE
+   ================================================================ */
+const gate = document.getElementById('gate');
+const app = document.getElementById('app');
+
+function unlock(){
+  gate.style.display = 'none';
+  app.classList.add('visible');
+  sessionStorage.setItem('dash_unlocked', '1');
+  loadData();
+  refreshTimer = setInterval(loadData, CONFIG.REFRESH_MS);
+}
+document.getElementById('gateForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const val = document.getElementById('gatePassword').value;
+  const err = document.getElementById('gateErr');
+  if (val === CONFIG.PASSWORD){ err.textContent = ''; unlock(); }
+  else { err.textContent = 'Incorrect password. Try again.'; document.getElementById('gatePassword').value = ''; }
+});
+document.getElementById('logoutBtn').addEventListener('click', () => {
+  sessionStorage.removeItem('dash_unlocked');
+  clearInterval(refreshTimer);
+  app.classList.remove('visible');
+  gate.style.display = 'flex';
+});
+if (sessionStorage.getItem('dash_unlocked') === '1') unlock();
+
+/* ================================================================
+   5. CSV LOADING + NORMALIZATION
+   ================================================================ */
+function normalizeHeader(h){ return String(h || '').trim().toLowerCase(); }
+function normalizeName(n){ return String(n || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+
+function mapRow(row, aliasMap){
+  const lowerRow = {};
+  Object.keys(row).forEach(k => { lowerRow[normalizeHeader(k)] = row[k]; });
+  const out = {};
+  Object.keys(aliasMap).forEach(field => {
+    let value = '';
+    for (const alias of aliasMap[field]){
+      if (lowerRow[alias] !== undefined && lowerRow[alias] !== ''){ value = lowerRow[alias]; break; }
+    }
+    out[field] = String(value || '').trim();
+  });
+  return out;
+}
+
+function parseDate(str){
+  if (!str) return null;
+  const d = new Date(str);
+  if (!isNaN(d.getTime())) return d;
+  const m = str.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (m){
+    let [_, mo, da, yr] = m;
+    if (yr.length === 2) yr = '20' + yr;
+    const d2 = new Date(`${yr}-${mo.padStart(2,'0')}-${da.padStart(2,'0')}`);
+    if (!isNaN(d2.getTime())) return d2;
+  }
+  return null;
+}
+function num(v){ const n = parseFloat(String(v).replace(/[^0-9.\-]/g, '')); return isNaN(n) ? null : n; }
+
+function statusKey(status){
+  const s = (status || '').toLowerCase();
+  if (/preferred/.test(s)) return 'preferred';
+  if (/active/.test(s)) return 'active';
+  if (/sample/.test(s)) return 'sample';
+  if (/pending/.test(s)) return 'pending';
+  if (/reject/.test(s)) return 'rejected';
+  return s ? 'other' : 'pending';
+}
+
+async function fetchCsv(url){
+  if (!url || url.startsWith('PASTE_')) return [];
+  const bust = url + (url.includes('?') ? '&' : '?') + 'cachebust=' + Date.now();
+  const results = await new Promise((resolve, reject) => {
+    Papa.parse(bust, { download: true, header: true, skipEmptyLines: true, complete: resolve, error: reject });
+  });
+  return results.data || [];
+}
+
+async function loadData(){
+  const btn = document.getElementById('refreshBtn');
+  btn.classList.add('spinning');
+  try {
+    const [vRows, sRows, smpRows, pRows] = await Promise.all([
+      fetchCsv(CONFIG.CSV_URLS.vendors),
+      fetchCsv(CONFIG.CSV_URLS.scorecards),
+      fetchCsv(CONFIG.CSV_URLS.samples),
+      fetchCsv(CONFIG.CSV_URLS.pricing)
+    ]);
+
+    if (!vRows.length && CONFIG.CSV_URLS.vendors.startsWith('PASTE_')){
+      throw new Error('CSV_URLS not configured yet. Edit CONFIG at the top of the <script> block.');
+    }
+
+    const dir = vRows.map(r => mapRow(r, ALIASES.vendors)).filter(r => r.name);
+    const score = {};
+    sRows.map(r => mapRow(r, ALIASES.scorecards)).filter(r => r.name).forEach(r => { score[normalizeName(r.name)] = r; });
+    const samplesByVendor = {};
+    smpRows.map(r => mapRow(r, ALIASES.samples)).filter(r => r.name).forEach(r => {
+      const key = normalizeName(r.name);
+      if (!samplesByVendor[key]) samplesByVendor[key] = [];
+      samplesByVendor[key].push(r);
+    });
+    const pricingByVendor = {};
+    pRows.map(r => mapRow(r, ALIASES.pricing)).filter(r => r.name).forEach(r => {
+      const key = normalizeName(r.name);
+      if (!pricingByVendor[key]) pricingByVendor[key] = [];
+      pricingByVendor[key].push(r);
+    });
+
+    vendors = dir.map(v => {
+      const key = normalizeName(v.name);
+      const sc = score[key] || {};
+      const samples = samplesByVendor[key] || [];
+      const pricing = pricingByVendor[key] || [];
+      const overall = num(sc.overall);
+      return {
+        name: v.name,
+        country: v.country || 'Unknown',
+        contact: v.contact,
+        whatsapp: v.whatsapp,
+        email: v.email,
+        productType: v.productType,
+        moq: v.moq || (pricing[0] && pricing[0].moq) || '',
+        status: v.status || 'Pending',
+        statusKey: statusKey(v.status),
+        lastContact: parseDate(v.lastContact),
+        daysSinceContact: v.daysSinceContact ? num(v.daysSinceContact) : null,
+        notes: v.notes,
+        scores: {
+          communication: num(sc.communication),
+          quality: num(sc.quality),
+          pricing: num(sc.pricing),
+          turnaround: num(sc.turnaround),
+          moqFlex: num(sc.moqFlex)
+        },
+        overall,
+        samples,
+        pricing
+      };
+    });
+
+    populateFilterOptions();
+    applyFilters();
+    renderAll();
+    setLastUpdated();
+  } catch (err){
+    console.error(err);
+    document.getElementById('tableBody').innerHTML =
+      `<tr class="loading-row"><td colspan="7">Couldn't load data: ${escapeHtml(err.message)}</td></tr>`;
+    setLastUpdated(true);
+  } finally {
+    btn.classList.remove('spinning');
+  }
+}
+
+function setLastUpdated(failed){
+  const el = document.getElementById('lastUpdated');
+  const time = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  el.textContent = failed ? `Last attempt failed · ${time}` : `Last updated ${time}`;
+}
+document.getElementById('refreshBtn').addEventListener('click', loadData);
+
+/* ================================================================
+   6. FILTERS + SORT
+   ================================================================ */
+function populateFilterOptions(){
+  const countrySel = document.getElementById('countryFilter');
+  const statusSel = document.getElementById('statusFilter');
+  const countries = [...new Set(vendors.map(v => v.country).filter(Boolean))].sort();
+  const statuses = [...new Set(vendors.map(v => v.status).filter(Boolean))].sort();
+  const prevC = countrySel.value, prevS = statusSel.value;
+  countrySel.innerHTML = '<option value="">All Countries</option>' + countries.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  statusSel.innerHTML = '<option value="">All Statuses</option>' + statuses.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  countrySel.value = prevC; statusSel.value = prevS;
+}
+
+function applyFilters(){
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const country = document.getElementById('countryFilter').value;
+  const status = document.getElementById('statusFilter').value;
+  filteredVendors = vendors.filter(v => {
+    if (country && v.country !== country) return false;
+    if (status && v.status !== status) return false;
+    if (q){
+      const hay = `${v.name} ${v.country} ${v.status} ${v.productType}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  sortVendors();
+  renderTable();
+}
+document.getElementById('searchInput').addEventListener('input', applyFilters);
+['countryFilter','statusFilter'].forEach(id => document.getElementById(id).addEventListener('change', applyFilters));
+document.querySelectorAll('thead th').forEach(th => {
+  th.addEventListener('click', () => {
+    const key = th.dataset.key;
+    if (sortState.key === key) sortState.dir *= -1; else { sortState.key = key; sortState.dir = 1; }
+    sortVendors(); renderTable();
+  });
+});
+function sortVendors(){
+  const { key, dir } = sortState;
+  filteredVendors.sort((a, b) => {
+    let av, bv;
+    if (key === 'overall'){ av = a.overall ?? -1; bv = b.overall ?? -1; }
+    else if (key === 'lastContact'){ av = a.lastContact ? a.lastContact.getTime() : -Infinity; bv = b.lastContact ? b.lastContact.getTime() : -Infinity; }
+    else { av = String(a[key] || '').toLowerCase(); bv = String(b[key] || '').toLowerCase(); }
+    if (av < bv) return -1 * dir;
+    if (av > bv) return 1 * dir;
+    return 0;
+  });
+}
+
+/* ================================================================
+   7. RENDER
+   ================================================================ */
+function renderAll(){
+  renderKpis();
+  renderStatusChart();
+  renderCountryChart();
+  renderCategoryChart();
+  renderTopVendors();
+  renderSampleTracker();
+  renderTable();
+}
+
+function renderKpis(){
+  const total = vendors.length;
+  const active = vendors.filter(v => v.statusKey === 'active').length;
+  const preferred = vendors.filter(v => v.statusKey === 'preferred').length;
+  const samplePending = vendors.reduce((acc, v) => acc + v.samples.filter(s => /request/i.test(s.status) && !/not/i.test(s.status)).length, 0);
+  const rejected = vendors.filter(v => v.statusKey === 'rejected').length;
+  const scored = vendors.filter(v => v.overall !== null);
+  const avgScore = scored.length ? (scored.reduce((a, v) => a + v.overall, 0) / scored.length).toFixed(2) : '—';
+
+  const cards = [
+    { num: total, lbl: 'Total Vendors', cls: '' },
+    { num: active, lbl: 'Active Discussions', cls: '' },
+    { num: preferred, lbl: 'Preferred Vendors', cls: 'good' },
+    { num: samplePending, lbl: 'Samples Pending', cls: '' },
+    { num: rejected, lbl: 'Rejected', cls: rejected > 0 ? 'alert' : 'good' },
+    { num: avgScore, lbl: 'Avg Vendor Score', cls: 'good' }
+  ];
+  document.getElementById('kpiGrid').innerHTML = cards.map(c => `
+    <div class="kpi-card ${c.cls}"><div class="accent"></div><div class="num">${c.num}</div><div class="lbl">${c.lbl}</div></div>
+  `).join('');
+}
+
+function destroyChart(key){ if (charts[key]) { charts[key].destroy(); delete charts[key]; } }
+
+function renderStatusChart(){
+  const buckets = { preferred:0, active:0, sample:0, pending:0, rejected:0, other:0 };
+  vendors.forEach(v => { buckets[v.statusKey] = (buckets[v.statusKey] || 0) + 1; });
+  const labels = ['Preferred','Active Discussion','Sample Pending','Pending','Rejected','Other'];
+  const data = [buckets.preferred, buckets.active, buckets.sample, buckets.pending, buckets.rejected, buckets.other];
+  const colors = ['#3ddc84','#ffd400','#c88bff','#5fb8ff','#ff3b30','#4a4a50'];
+  destroyChart('status');
+  charts.status = new Chart(document.getElementById('statusChart').getContext('2d'), {
+    type: 'doughnut',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderColor: '#18181a', borderWidth: 3 }] },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom', labels:{ color:'#f2f0e9', font:{family:'Space Mono', size:10}, boxWidth:10, padding:10 } } } }
+  });
+}
+
+function renderCountryChart(){
+  const counts = {};
+  vendors.forEach(v => { counts[v.country] = (counts[v.country] || 0) + 1; });
+  const entries = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+  destroyChart('country');
+  charts.country = new Chart(document.getElementById('countryChart').getContext('2d'), {
+    type: 'bar',
+    data: { labels: entries.map(e=>e[0]), datasets: [{ data: entries.map(e=>e[1]), backgroundColor: '#ffd400' }] },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{
+        x:{ ticks:{ color:'#8a8a8f', font:{family:'Space Mono', size:10} }, grid:{ color:'#2c2c2f' } },
+        y:{ beginAtZero:true, ticks:{ color:'#8a8a8f', font:{family:'Space Mono', size:10}, stepSize:1 }, grid:{ color:'#2c2c2f' } }
+      }
+    }
+  });
+}
+
+function renderCategoryChart(){
+  const cats = ['communication','quality','pricing','turnaround','moqFlex'];
+  const labels = ['Comms','Quality','Pricing','T.around','MOQ Flex'];
+  const data = cats.map(c => {
+    const vals = vendors.map(v => v.scores[c]).filter(x => x !== null);
+    return vals.length ? +(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2) : 0;
+  });
+  destroyChart('category');
+  charts.category = new Chart(document.getElementById('categoryChart').getContext('2d'), {
+    type: 'bar',
+    data: { labels, datasets: [{ data, backgroundColor: '#ff3b30' }] },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{
+        x:{ ticks:{ color:'#8a8a8f', font:{family:'Space Mono', size:10} }, grid:{ color:'#2c2c2f' } },
+        y:{ beginAtZero:true, max:10, ticks:{ color:'#8a8a8f', font:{family:'Space Mono', size:10} }, grid:{ color:'#2c2c2f' } }
+      }
+    }
+  });
+}
+
+function renderTopVendors(){
+  const top = vendors.filter(v => v.overall !== null).sort((a,b) => b.overall - a.overall).slice(0,5);
+  const el = document.getElementById('topVendorsList');
+  el.innerHTML = top.length ? top.map((v,i) => `
+    <div class="rank-item" data-name="${escapeAttr(v.name)}">
+      <div class="rank-num">${i+1}</div>
+      <div class="rk-body">
+        <div class="rk-name">${escapeHtml(v.name)}</div>
+        <div class="rk-meta">${escapeHtml(v.country)} · ${escapeHtml(v.status)}</div>
+      </div>
+      <div class="rk-score">${v.overall.toFixed(1)}</div>
+    </div>
+  `).join('') : '<div class="empty-note">No scored vendors yet.</div>';
+  el.querySelectorAll('.rank-item').forEach(elm => elm.addEventListener('click', () => {
+    const v = vendors.find(x => x.name === elm.dataset.name); if (v) openModal(v);
+  }));
+}
+
+function renderSampleTracker(){
+  const rows = [];
+  vendors.forEach(v => v.samples.forEach(s => { if (s.product || (s.status && !/not requested/i.test(s.status))) rows.push({ v, s }); }));
+  const el = document.getElementById('sampleList');
+  el.innerHTML = rows.length ? rows.map(({v,s}) => `
+    <div class="sample-item" data-name="${escapeAttr(v.name)}">
+      <div>
+        <div class="sm-name">${escapeHtml(v.name)}</div>
+        <div class="sm-product">${escapeHtml(s.product) || '—'} · ${escapeHtml(s.status) || '—'}</div>
+      </div>
+      <div class="sm-right">
+        <div class="sm-cost">${s.totalCost ? '$' + escapeHtml(s.totalCost) : '—'}</div>
+      </div>
+    </div>
+  `).join('') : '<div class="empty-note">No samples requested yet.</div>';
+  el.querySelectorAll('.sample-item').forEach(elm => elm.addEventListener('click', () => {
+    const v = vendors.find(x => x.name === elm.dataset.name); if (v) openModal(v);
+  }));
+}
+
+function statusBadge(v){
+  const map = { preferred:'st-preferred', active:'st-active', sample:'st-sample', pending:'st-pending', rejected:'st-rejected', other:'st-pending' };
+  return `<span class="badge ${map[v.statusKey] || 'st-pending'}">${escapeHtml(v.status)}</span>`;
+}
+
+function renderTable(){
+  const tbody = document.getElementById('tableBody');
+  if (!filteredVendors.length){
+    tbody.innerHTML = '<tr class="loading-row"><td colspan="7">No vendors match your filters.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = filteredVendors.map((v, i) => `
+    <tr class="${v.daysSinceContact && v.daysSinceContact > 14 && v.statusKey !== 'rejected' ? 'row-followup' : ''}" data-idx="${i}">
+      <td class="cell-name">${escapeHtml(v.name)}</td>
+      <td>${escapeHtml(v.country)}</td>
+      <td>${statusBadge(v)}</td>
+      <td>${escapeHtml(v.productType) || '—'}</td>
+      <td class="cell-mono">${escapeHtml(v.moq) || '—'}</td>
+      <td class="score-pill">${v.overall !== null ? v.overall.toFixed(1) : '—'}</td>
+      <td class="cell-mono">${fmtDate(v.lastContact)}</td>
+    </tr>
+  `).join('');
+  tbody.querySelectorAll('tr[data-idx]').forEach(tr => tr.addEventListener('click', () => openModal(filteredVendors[+tr.dataset.idx])));
+}
+
+/* ================================================================
+   8. MODAL
+   ================================================================ */
+const modalOverlay = document.getElementById('modalOverlay');
+
+function scoreBar(label, val){
+  const pct = val !== null ? (val/10)*100 : 0;
+  return `<div class="score-bar-row">
+    <div class="sb-top"><span>${label}</span><span>${val !== null ? val.toFixed(1) : '—'}</span></div>
+    <div class="score-bar-track"><div class="score-bar-fill" style="width:${pct}%"></div></div>
+  </div>`;
+}
+
+function noData(msg){ return `<div class="empty-note">${msg || 'No data yet.'}</div>`; }
+
+function openModal(v){
+  document.getElementById('modalTitle').textContent = v.name;
+  document.getElementById('modalSub').textContent = `${v.country} · ${v.productType || 'Product type not set'}`;
+
+  let html = '';
+
+  // Contact
+  html += `<div class="modal-block-title">Contact</div>`;
+  const hasContact = v.contact || v.email || v.whatsapp;
+  html += hasContact ? ['Contact Person','Email','WhatsApp'].map((lbl,i) => {
+    const val = [v.contact, v.email, v.whatsapp][i];
+    return `<div class="modal-row"><span class="k">${lbl}</span><span class="v">${val ? escapeHtml(val) : '—'}</span></div>`;
+  }).join('') : noData('No contact info on file yet.');
+
+  // Status
+  html += `<div class="modal-block-title">Status</div>`;
+  html += `<div class="modal-row"><span class="k">Status</span><span class="v">${escapeHtml(v.status)}</span></div>`;
+  html += `<div class="modal-row"><span class="k">MOQ</span><span class="v">${v.moq ? escapeHtml(v.moq) : '—'}</span></div>`;
+  html += `<div class="modal-row"><span class="k">Last Contact</span><span class="v">${fmtDate(v.lastContact)}</span></div>`;
+  html += `<div class="modal-row"><span class="k">Notes</span><span class="v">${v.notes ? escapeHtml(v.notes) : '—'}</span></div>`;
+
+  // Scorecard
+  const hasScores = Object.values(v.scores).some(s => s !== null);
+  html += `<div class="modal-block-title">Scorecard ${v.overall !== null ? '· Overall ' + v.overall.toFixed(1) : ''}</div>`;
+  if (hasScores){
+    html += scoreBar('Communication', v.scores.communication);
+    html += scoreBar('Quality', v.scores.quality);
+    html += scoreBar('Pricing', v.scores.pricing);
+    html += scoreBar('Turnaround', v.scores.turnaround);
+    html += scoreBar('MOQ Flexibility', v.scores.moqFlex);
+  } else {
+    html += noData('No scorecard submitted yet.');
+  }
+
+  // Samples
+  const realSamples = v.samples.filter(s => s.product || (s.status && !/not requested/i.test(s.status)));
+  html += `<div class="modal-block-title">Samples</div>`;
+  html += realSamples.length ? realSamples.map(s => `
+    <div class="modal-row"><span class="k">${escapeHtml(s.product) || 'Sample'}</span><span class="v">${escapeHtml(s.status) || '—'}${s.totalCost ? ' · $' + escapeHtml(s.totalCost) : ''}</span></div>
+  `).join('') : noData('No samples requested yet.');
+
+  // Pricing
+  html += `<div class="modal-block-title">Pricing</div>`;
+  html += v.pricing.length ? v.pricing.map(p => {
+    const parts = [];
+    if (p.unitPrice) parts.push(`${escapeHtml(p.unitPrice)}${p.currency ? ' ' + escapeHtml(p.currency) : ''}`);
+    if (p.moq) parts.push(`MOQ ${escapeHtml(p.moq)}`);
+    if (p.leadTime) parts.push(`${escapeHtml(p.leadTime)} lead`);
+    if (p.landedCost) parts.push(`landed ${escapeHtml(p.landedCost)}`);
+    if (p.incoterm) parts.push(escapeHtml(p.incoterm));
+    return `<div class="modal-row"><span class="k">${escapeHtml(p.productType) || 'Quote'}</span><span class="v">${parts.length ? parts.join(' · ') : '—'}</span></div>`;
+  }).join('') : noData('No pricing on file yet.');
+
+  document.getElementById('modalBody').innerHTML = html;
+  modalOverlay.classList.add('visible');
+}
+document.getElementById('modalClose').addEventListener('click', () => modalOverlay.classList.remove('visible'));
+modalOverlay.addEventListener('click', (e) => { if (e.target === modalOverlay) modalOverlay.classList.remove('visible'); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') modalOverlay.classList.remove('visible'); });
+
+/* ================================================================
+   9. HELPERS
+   ================================================================ */
+function fmtDate(d){ if (!d) return '—'; return d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }); }
+function escapeHtml(str){ return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escapeAttr(str){ return escapeHtml(str).replace(/"/g, '&quot;'); }
+</script>
+</body>
+</html>
